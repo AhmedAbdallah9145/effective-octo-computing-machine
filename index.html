@@ -906,6 +906,11 @@ async function loadState(){
     state.settings.letterheadV2 = true;
     await save('settings');
   }
+  if(state.settings && !state.settings.urineAmorphousV1){
+    if(applyUrineAmorphousV1()) await save('tests');
+    state.settings.urineAmorphousV1 = true;
+    await save('settings');
+  }
   if(state.settings && !state.settings.urineBloodV1){
     if(applyUrineBloodV1()) await save('tests');
     state.settings.urineBloodV1 = true;
@@ -1374,7 +1379,7 @@ function resultOptionsFor(t){
   if(n.includes('urine pus')) return ['0-5','5-10','10-20','20-30','Full field'];
   if(n.includes('urine rbcs')) return ['0-2','2-5','5-10','10-20','Full field'];
   if(n.includes('urine epithelial')) return ['Nil','Few','Moderate','Many'];
-  if(/urine (casts|crystals|bacteria|yeast|mucus)/.test(n)) return cnt;
+  if(/urine (casts|crystals|amorphous|bacteria|yeast|mucus)/.test(n)) return cnt;
   if(n.includes('stool color')) return ['Brown','Yellow','Green','Black','Clay'];
   if(n.includes('stool consistency')) return ['Formed','Soft','Loose','Watery','Hard'];
   if(n.includes('stool pus')) return ['0-2','2-5','5-10','10-20','Full field'];
@@ -2240,7 +2245,7 @@ const DEFAULT_TEST_CATALOG = [
   ['INR','Coagulation','',0.8,1.2],
   ['Partial Thromboplastin Time (PTT)','Coagulation','sec',25,35],
   ['D-Dimer','Coagulation','ng/mL FEU','','','< 500'],
-  ['Urine Analysis','Urine','','','','Complete urine analysis',null,null,null,null,['Urine Color','Urine Appearance','Urine pH','Urine Specific Gravity','Urine Protein (Albumin)','Urine Glucose','Urine Ketones','Urine Bilirubin','Urine Urobilinogen','Urine Blood','Urine Nitrite','Urine Leukocyte Esterase','Urine Pus Cells (WBC)','Urine RBCs','Urine Epithelial Cells','Urine Casts','Urine Crystals','Urine Bacteria','Urine Yeast (Candida)','Urine Mucus Threads'],'Urinalysis'],
+  ['Urine Analysis','Urine','','','','Complete urine analysis',null,null,null,null,['Urine Color','Urine Appearance','Urine pH','Urine Specific Gravity','Urine Protein (Albumin)','Urine Glucose','Urine Ketones','Urine Bilirubin','Urine Urobilinogen','Urine Blood','Urine Nitrite','Urine Leukocyte Esterase','Urine Pus Cells (WBC)','Urine RBCs','Urine Epithelial Cells','Urine Casts','Urine Crystals','Urine Amorphous','Urine Bacteria','Urine Yeast (Candida)','Urine Mucus Threads'],'Urinalysis'],
   ['Urine Color','Urine','','','','Pale yellow'],
   ['Urine Appearance','Urine','','','','Clear'],
   ['Urine pH','Urine','',5,8,''],
@@ -2258,6 +2263,7 @@ const DEFAULT_TEST_CATALOG = [
   ['Urine Epithelial Cells','Urine','/HPF','','','Few'],
   ['Urine Casts','Urine','/LPF','','','None'],
   ['Urine Crystals','Urine','','','','None'],
+  ['Urine Amorphous','Urine','','','','None'],
   ['Urine Bacteria','Urine','','','','None'],
   ['Urine Yeast (Candida)','Urine','','','','None'],
   ['Urine Mucus Threads','Urine','','','','None / Few'],
@@ -2535,6 +2541,26 @@ function applyUrineBloodV1(){
     if(!Array.isArray(t.panel)) return;
     const np = t.panel.map(n=>String(n).trim().toLowerCase()===OLD ? NEW : n);
     if(np.some((n,i)=>n!==t.panel[i])){ t.panel = np; changed++; }
+  });
+  return changed;
+}
+/* Urine analysis: add "Urine Amorphous" (amorphous urates/phosphates) right after Urine Crystals, in the catalog and in every urine panel. */
+function applyUrineAmorphousV1(){
+  let changed = 0;
+  const NM = 'Urine Amorphous';
+  const key = x => ((x.nameEn||x.name||'')+'').trim().toLowerCase();
+  if(!state.tests.some(x=>key(x)===NM.toLowerCase() || /amorph/.test(key(x)))){
+    const row = DEFAULT_TEST_CATALOG.find(r=>r[0]===NM);
+    if(row){ state.tests.push(Object.assign({ id: uid(), name: NM, nameEn: NM, category: row[1], price: 0 }, _rowRef(row))); changed++; }
+  }
+  state.tests.forEach(t=>{
+    if(!Array.isArray(t.panel)) return;
+    const low = t.panel.map(n=>String(n).trim().toLowerCase());
+    if(low.some(n=>/amorph/.test(n))) return;
+    let i = low.indexOf('urine crystals');
+    if(i<0) return;
+    t.panel = t.panel.slice(0,i+1).concat([NM], t.panel.slice(i+1));
+    changed++;
   });
   return changed;
 }
