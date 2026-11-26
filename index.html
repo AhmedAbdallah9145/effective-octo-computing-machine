@@ -916,6 +916,18 @@ async function loadState(){
     state.settings.urineBloodV1 = true;
     await save('settings');
   }
+  if(state.settings && !state.settings.cortisolNmolV1){
+    // Cortisol: same unit and ranges as the lab's analyzer (nmol/L)
+    let n = 0;
+    state.tests.forEach(t=>{
+      if(phaseKey(t)!=='cort') return;
+      Object.assign(t, { unit:'nmol/L', refLow:null, refHigh:null, refText:'Morning (7-10 AM): 134 - 522 | Evening (4-8 PM): 77 - 317', refLowM:null, refHighM:null, refLowF:null, refHighF:null, phaseRanges:null });
+      n++;
+    });
+    if(n) await save('tests');
+    state.settings.cortisolNmolV1 = true;
+    await save('settings');
+  }
   if(state.settings && !state.settings.semenV3){
     if(applySemenV2()) await save('tests');
     state.settings.semenV3 = true;
@@ -1505,8 +1517,8 @@ PHASE_RANGES.prog = [
   { id:'male',       ar:'رجال',                          en:'Male',             lo:0.2,  hi:1.4 }
 ];
 PHASE_RANGES.cort = [
-  { id:'morning', ar:'صباحاً (7 - 10 ص)',  en:'Morning (7-10 AM)', lo:6.2, hi:19.4 },
-  { id:'evening', ar:'مساءً (4 - 8 م)',    en:'Evening (4-8 PM)',  lo:2.3, hi:11.9 }
+  { id:'morning', ar:'صباحاً (7 - 10 ص)',  en:'Morning (7-10 AM)', lo:134, hi:522 },
+  { id:'evening', ar:'مساءً (4 - 8 م)',    en:'Evening (4-8 PM)',  lo:77,  hi:317 }
 ];
 function phaseKey(t){
   if(!t) return null;
@@ -2213,7 +2225,7 @@ const DEFAULT_TEST_CATALOG = [
   ['LH','Hormones','mIU/mL','','','Varies by cycle phase'],
   ['Testosterone (Total)','Hormones','ng/dL',300,1000,'',300,1000,15,70],
   ['Testosterone (Free)','Hormones','pg/mL',1,210,'',50,210,1,8.5],
-  ['Cortisol','Hormones','µg/dL','','','Morning (7-10 AM): 6.2 - 19.4 | Evening (4-8 PM): 2.3 - 11.9'],
+  ['Cortisol','Hormones','nmol/L','','','Morning (7-10 AM): 134 - 522 | Evening (4-8 PM): 77 - 317'],
   ['Beta hCG (Pregnancy Test)','Hormones','mIU/mL','','','Negative < 5'],
   ['Vitamin D (25-OH)','Vitamins','ng/mL',30,100],
   ['Vitamin B12','Vitamins','pg/mL',200,900],
