@@ -4496,6 +4496,20 @@ function keepSectionsWhole(pageMM){
     const pxPerMM = 96/25.4, pageH = pageMM * pxPerMM * 0.985;   // small safety margin
     const kids = [...doc.children].filter(el=>getComputedStyle(el).display!=='none');
     let y = 0, sectionOnPage = false;   // sectionOnPage: a results section is already on the current page
+    // every new page that starts with a results section repeats the report header (title, date, doctor, patient card)
+    const headEls = kids.filter(el=>el.matches('.doc-title, .doc-meta, .patient-card'));
+    const newPageWithHead = (before) => {
+      before.style.breakBefore = '';
+      if(!headEls.length){ before.style.breakBefore = 'page'; return 0; }
+      const w = document.createElement('div');
+      w.className = 'repeat-head';
+      w.style.cssText = 'break-before:page;page-break-before:always;break-inside:avoid;page-break-inside:avoid;break-after:avoid;page-break-after:avoid';
+      headEls.forEach(e=>w.appendChild(e.cloneNode(true)));
+      doc.insertBefore(w, before);
+      return w.getBoundingClientRect().height;
+    };
+    let headH = null;
+    const measureHead = () => { if(headH==null){ headH = 0; headEls.forEach(e=>{ const c = getComputedStyle(e); headH += e.getBoundingClientRect().height + (parseFloat(c.marginTop)||0) + (parseFloat(c.marginBottom)||0); }); } return headH; };
     kids.forEach(el=>{
       const cs = getComputedStyle(el);
       const mt = parseFloat(cs.marginTop)||0, mb = parseFloat(cs.marginBottom)||0;
@@ -4509,19 +4523,23 @@ function keepSectionsWhole(pageMM){
         const urine = el.classList.contains('urine-sec');
         if(urine){
           if(y > 0 && !sectionOnPage && left / h >= 0.85){ el.style.zoom = ((left - 2) / h).toFixed(3); y += mt + el.getBoundingClientRect().height + mb; sectionOnPage = true; return; }
-          if(y > 0) el.style.breakBefore = 'page';
-          if(h > pageH){ el.style.zoom = Math.max(0.55, (pageH - 2) / h).toFixed(3); h = el.getBoundingClientRect().height; }
-          y = h + mb; sectionOnPage = true; return;
+          const top = y > 0 ? newPageWithHead(el) : y;
+          if(h > pageH - top){ el.style.zoom = Math.max(0.55, (pageH - top - 2) / h).toFixed(3); h = el.getBoundingClientRect().height; }
+          y = top + h + mb; sectionOnPage = true; return;
         }
         // nearly fits: shrink a little to stay on this page (keeps blood/urine on page 1 under the patient card)
         if(y > 0 && left / h >= 0.8){ el.style.zoom = ((left - 2) / h).toFixed(3); y += mt + el.getBoundingClientRect().height + mb; sectionOnPage = true; return; }
         // first results section under the patient card: shrink it to fit here rather than leave page 1 with only the header
         if(y > 0 && !sectionOnPage && left / h >= 0.5){ el.style.zoom = ((left - 2) / h).toFixed(3); y += mt + el.getBoundingClientRect().height + mb; sectionOnPage = true; return; }
         // otherwise start it on a new page, shrinking only if it is taller than a whole page
-        if(y > 0) el.style.breakBefore = 'page';
-        if(h > pageH){ el.style.zoom = Math.max(0.55, (pageH - 2) / h).toFixed(3); h = el.getBoundingClientRect().height; }
-        y = h + mb; sectionOnPage = true;
+        const top = y > 0 ? newPageWithHead(el) : y;
+        if(h > pageH - top){ el.style.zoom = Math.max(0.55, (pageH - top - 2) / h).toFixed(3); h = el.getBoundingClientRect().height; }
+        y = top + h + mb; sectionOnPage = true;
       } else {
+        // a results section that would spill onto the next page but fits whole on a new page: start it there, under a repeated header
+        if(el.classList.contains('doc-section') && y > 0 && y + mt + h > pageH && measureHead() + h <= pageH){
+          y = newPageWithHead(el) + h + mb; sectionOnPage = true; return;
+        }
         y += mt + h + mb;
         while(y > pageH){ y -= pageH; sectionOnPage = false; }   // ordinary sections flow onto the next page
         if(el.classList.contains('doc-section')) sectionOnPage = true;
@@ -4529,7 +4547,7 @@ function keepSectionsWhole(pageMM){
     });
     // the whole report is only a little taller than one page (e.g. just the footer / last rows spill over):
     // shrink it slightly so it prints on ONE page instead of an extra page with almost nothing on it
-    if(!doc.querySelector('[style*="break-before"]')){
+    if(!doc.querySelector('[style*="break-before"]') && !doc.querySelector('.repeat-head')){
       const H = doc.getBoundingClientRect().height;
       if(H > pageH && H <= pageH * (doc.querySelector('.urine-sec') ? 1.08 : 1.3)){
         const W = doc.getBoundingClientRect().width;
