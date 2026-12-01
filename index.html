@@ -509,6 +509,7 @@
     /* Blood and Urine: the whole section stays on one page (moves to the next page if it does not fit),
        with slightly tighter rows so a full CBC / urine analysis fits on a page */
     .lab-doc.is-report .doc-section.keep-whole td{ padding-top:calc(1.6px * var(--rs,1)) !important; padding-bottom:calc(1.6px * var(--rs,1)) !important; line-height:1.2; }
+    .lab-doc.is-report .doc-section.keep-whole{ break-inside:avoid !important; page-break-inside:avoid !important; }
     .lab-doc.is-report .doc-table thead{ display:table-header-group; }
     .lab-doc.is-report .doc-table tfoot{ display:table-footer-group; }
     .lab-doc.is-report .doc-table th{ padding:calc(3px * var(--rs,1)) calc(6px * var(--rs,1)) !important; }
@@ -4503,7 +4504,7 @@ function keepSectionsWhole(pageMM){
       if(!headEls.length){ before.style.breakBefore = 'page'; return 0; }
       const w = document.createElement('div');
       w.className = 'repeat-head';
-      w.style.cssText = 'break-before:page;page-break-before:always;break-inside:avoid;page-break-inside:avoid;break-after:avoid;page-break-after:avoid';
+      w.style.cssText = 'display:flow-root;break-before:page;page-break-before:always;break-inside:avoid;page-break-inside:avoid;break-after:avoid;page-break-after:avoid';
       headEls.forEach(e=>w.appendChild(e.cloneNode(true)));
       doc.insertBefore(w, before);
       return w.getBoundingClientRect().height;
@@ -4522,9 +4523,9 @@ function keepSectionsWhole(pageMM){
         // (only a small shrink is allowed when it is the first section right under the patient card)
         const urine = el.classList.contains('urine-sec');
         if(urine){
-          if(y > 0 && !sectionOnPage && left / h >= 0.85){ el.style.zoom = ((left - 2) / h).toFixed(3); y += mt + el.getBoundingClientRect().height + mb; sectionOnPage = true; return; }
+          if(y > 0 && !sectionOnPage && left / h >= 0.6){ el.style.zoom = ((left - 12) / h).toFixed(3); y += mt + el.getBoundingClientRect().height + mb; sectionOnPage = true; return; }
           const top = y > 0 ? newPageWithHead(el) : y;
-          if(h > pageH - top){ el.style.zoom = Math.max(0.55, (pageH - top - 2) / h).toFixed(3); h = el.getBoundingClientRect().height; }
+          if(h > pageH - top - 12){ el.style.zoom = Math.max(0.45, (pageH - top - 14) / h).toFixed(3); h = el.getBoundingClientRect().height; }
           y = top + h + mb; sectionOnPage = true; return;
         }
         // nearly fits: shrink a little to stay on this page (keeps blood/urine on page 1 under the patient card)
