@@ -929,6 +929,19 @@ async function loadState(){
     state.settings.cortisolNmolV1 = true;
     await save('settings');
   }
+  if(state.settings && !state.settings.homaIrV1){
+    // HOMA-IR: same ranges as the lab's printed report (index 0.5-1.4 + interpretation lines, FBS 74-106, insulin 1.1-17)
+    const HOMA = { 'homa-ir index':['',0.5,1.4], 'homa-ir fasting glucose':['mg/dL',74,106], 'homa-ir fasting insulin':['µIU/mL',1.1,17] };
+    let n = 0;
+    state.tests.forEach(t=>{
+      const h = HOMA[((t.nameEn||t.name||'')+'').trim().toLowerCase()]; if(!h) return;
+      Object.assign(t, { unit:h[0], refLow:h[1], refHigh:h[2], refText:'', refLowM:null, refHighM:null, refLowF:null, refHighF:null });
+      n++;
+    });
+    if(n) await save('tests');
+    state.settings.homaIrV1 = true;
+    await save('settings');
+  }
   if(state.settings && !state.settings.semenV3){
     if(applySemenV2()) await save('tests');
     state.settings.semenV3 = true;
@@ -1320,8 +1333,10 @@ function testById(id){ return state.tests.find(t=>t.id===id); }
    Falls back to the Arabic name only if no English name has been entered yet. */
 function testDisplayName(t){ if(!t) return ''; return (t.nameEn && t.nameEn.trim()) ? t.nameEn.trim() : t.name; }
 /* Display range for a test, showing gender-specific ranges when they exist. */
+function isHomaIndex(t){ return /^homa-ir index$/i.test(((t&&(t.nameEn||t.name))||'').trim()); }
 function refRangeText(t){
   if(!t) return '—';
+  if(isHomaIndex(t) && t.refLow!=null && t.refHigh!=null) return `Healthy ${t.refLow} - ${t.refHigh} | Optimal < 1 | Early IR > 1.9 | Significant IR > 2.9`;
   if(t.refLowM!=null && t.refHighM!=null && t.refLowF!=null && t.refHighF!=null){
     return `ذكر ${t.refLowM} - ${t.refHighM} | أنثى ${t.refLowF} - ${t.refHighF} ${escapeHtml(t.unit||'')}`;
   }
@@ -2376,9 +2391,9 @@ const DEFAULT_TEST_CATALOG = [
   ['G6PD Enzyme','Hematology','','','','See report'],
   ['Hemoglobin Electrophoresis','Hematology','','','','See report'],
   ['HOMA-IR (Insulin Resistance)','HOMA-IR','','','','See components',null,null,null,null,['HOMA-IR Fasting Glucose','HOMA-IR Fasting Insulin','HOMA-IR Index']],
-  ['HOMA-IR Fasting Glucose','HOMA-IR','mg/dL',70,100],
-  ['HOMA-IR Fasting Insulin','HOMA-IR','µIU/mL',2,25],
-  ['HOMA-IR Index','HOMA-IR','','','','< 2.5'],
+  ['HOMA-IR Fasting Glucose','HOMA-IR','mg/dL',74,106],
+  ['HOMA-IR Fasting Insulin','HOMA-IR','µIU/mL',1.1,17],
+  ['HOMA-IR Index','HOMA-IR','',0.5,1.4],
   ['Immunoglobulin G (IgG)','Immunology','mg/dL',700,1600],
   ['Immunoglobulin M (IgM)','Immunology','mg/dL',40,230],
   ['Immunoglobulin A (IgA)','Immunology','mg/dL',70,400],
@@ -4206,6 +4221,8 @@ function buildDocTestRow(tid, index, o, gender, withPrice, withPrev, shortName){
   else if(/^testosterone/i.test((t.nameEn||t.name||'').trim()) && !r.refOv && te.refLowM!=null && te.refLowF!=null)
     refDisplay = `Male: ${te.refLowM} - ${te.refHighM} | Female: ${te.refLowF} - ${te.refHighF} ${te.unit||''}`;
   else if(pk && !r.refOv) refDisplay = phaseList(t).map(p=>`${p.en}: ${p.lo} - ${p.hi}`).join(' | ');
+  else if(isHomaIndex(t) && !r.refOv && !range.op)
+    refDisplay = `Healthy Range: ${range.lo} - ${range.hi} | Optimal insulin sensitivity: < 1 | Early insulin resistance: > 1.9 | Significant insulin resistance: > 2.9`;
   const flag = isNumeric ? r.flag : r.manualFlag;
   const flagMap = { normal:'Normal', high:'High', low:'Low', 'critical-high':'High', 'critical-low':'Low' };
   const flagText = flagMap[flag] || '—';
