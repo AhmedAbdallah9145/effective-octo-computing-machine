@@ -4994,6 +4994,10 @@ async function doLogin(){
   try{
     const { error } = await sb.auth.signInWithPassword({ email, password });
     if(!error){ await enterAfterAuth(uname); btn.disabled = false; btn.textContent = 'تسجيل الدخول'; return; }
+    if(error.status === 0 || error.name === 'AuthRetryableFetchError' || /fetch|network|load failed/i.test(error.message||'')){
+      errEl.textContent = 'تعذّر الاتصال بالسيرفر (المشكلة ليست في كلمة المرور) — تأكد من الإنترنت ومن تاريخ ووقت الكمبيوتر، ثم حاول مرة ثانية';
+      btn.disabled=false; btn.textContent='تسجيل الدخول'; return;
+    }
     if(/confirm/i.test(error.message||'')){ errEl.textContent = 'الحساب غير مفعّل — يجب إيقاف "Confirm email" في إعدادات Supabase'; btn.disabled=false; btn.textContent='تسجيل الدخول'; return; }
     // one-time move of an old account (password used to be kept inside the lab data)
     // checked inside the database (the lab data itself is no longer readable before login)
@@ -5011,7 +5015,7 @@ async function doLogin(){
     }
   }catch(e){
     console.error(e);
-    errEl.textContent = navigator.onLine ? 'اسم المستخدم أو كلمة المرور غير صحيحة' : 'لا يوجد اتصال بالإنترنت — تسجيل الدخول يحتاج إنترنت';
+    errEl.textContent = navigator.onLine ? 'تعذّر الاتصال بالسيرفر (المشكلة ليست في كلمة المرور) — تأكد من الإنترنت ومن تاريخ ووقت الكمبيوتر، ثم حاول مرة ثانية' : 'لا يوجد اتصال بالإنترنت — تسجيل الدخول يحتاج إنترنت';
   }
   btn.disabled = false; btn.textContent = 'تسجيل الدخول';
 }
