@@ -812,7 +812,16 @@ const NAV_ITEMS = [
 /* ===================== STORAGE (Supabase + Offline Sync) ===================== */
 const SUPABASE_URL = 'https://syjyxhxfgaznaeshuowt.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_sFGky8zOF4nx67VOc4PLWQ_-xJqUFJX';
-const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+// every cloud request gives up after 12s — when the internet is "connected" but not working,
+// requests can hang for minutes and the app looks frozen
+function fetchWithTimeout(input, init){
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 12000);
+  if(init && init.signal){ if(init.signal.aborted) ctrl.abort(); else init.signal.addEventListener('abort', () => ctrl.abort()); }
+  return fetch(input, Object.assign({}, init, { signal: ctrl.signal })).finally(() => clearTimeout(t));
+}
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { global: { fetch: fetchWithTimeout } });
+let offlineStart = false;   // app opened without reaching the cloud — runs on the local copy until internet returns
 const LS_PREFIX = 'labmgmt_';
 const PENDING_PREFIX = 'labmgmt_pending_';
 const DATA_KEYS = ['patients','tests','orders','expenses','insurance','inventory','auditLog','userRoles','settings','users'];
@@ -823,8 +832,15 @@ function clearPending(key){ localStorage.removeItem(PENDING_PREFIX+key); }
 function hasPending(key){ return localStorage.getItem(PENDING_PREFIX+key) === '1'; }
 function anyPending(){ return DATA_KEYS.some(hasPending); }
 
-async function loadState(){
+async function loadState(localOnly){
+  // offline start: save locally and queue for the cloud, but don't wait for the internet
+  const lsave = k => localOnly ? (save(k, true), Promise.resolve()) : save(k);
   for(const k of DATA_KEYS){
+    if(localOnly){
+      const raw = localStorage.getItem(LS_PREFIX+k);
+      if(raw){ try{ state[k] = JSON.parse(raw); }catch(e){} }
+      continue;
+    }
     if(hasPending(k)){
       // local changes not yet synced — trust local copy, don't overwrite with (stale) cloud data
       const raw = localStorage.getItem(LS_PREFIX+k);
@@ -852,31 +868,31 @@ async function loadState(){
   }
   if(!state.tests || state.tests.length === 0){
     state.tests = defaultTests();
-    await save('tests');
+    await lsave('tests');
   }
   if(state.settings){
     if(!state.settings.managerWhatsApp){
       state.settings.managerWhatsApp = '00972598528400';
-      await save('settings');
+      await lsave('settings');
     }
     if(/قفين|قافين|Qafeen/i.test(state.settings.labName||'')){
       state.settings.labName = 'مختبر مسك الطبي';
-      await save('settings');
+      await lsave('settings');
     }
   } else {
     state.settings = { labName: 'مختبر مسك الطبي', labSub: 'نظام إدارة التحاليل الطبية', labPhone: '', labAddress: '', managerWhatsApp: '00972598528400', nextOrderNo: 1001, nextInvoiceNo: 5001, labTechName: '', labTechLicense: '', labLogo: '', reportLang: 'ar' };
-    await save('settings');
+    await lsave('settings');
   }
   if(state.settings && !state.settings.refReviewV1){
     const n = applyRefReviewV1();
-    if(n) await save('tests');
+    if(n) await lsave('tests');
     state.settings.refReviewV1 = true;
-    await save('settings');
+    await lsave('settings');
   }
   if(state.settings && !state.settings.hormonePsaV5){
-    if(applyHormonePsaV4()) await save('tests');
+    if(applyHormonePsaV4()) await lsave('tests');
     state.settings.hormonePsaV5 = true;
-    await save('settings');
+    await lsave('settings');
   }
   if(state.settings && !state.settings.addPthCalcitonin){
     const key = x => ((x.nameEn||x.name||'')+'').trim().toLowerCase();
@@ -886,8 +902,8 @@ async function loadState(){
       const row = DEFAULT_TEST_CATALOG.find(r=>r[0]===nm); if(!row) return;
       state.tests.push(Object.assign({ id: uid(), name: nm, nameEn: nm, category: row[1], price: 0 }, _rowRef(row))); n++;
     });
-    if(n) await save('tests');
-    state.settings.addPthCalcitonin = true; await save('settings');
+    if(n) await lsave('tests');
+    state.settings.addPthCalcitonin = true; await lsave('settings');
   }
   if(state.settings && !state.settings.addTtgIgA2){
     // celiac / wheat-sensitivity test (tTG-IgA)
@@ -896,26 +912,26 @@ async function loadState(){
     state.tests.forEach(t=>{ if(key(t)==='anti-ttg iga (tissue transglutaminase iga)'){ t.name = nm; t.nameEn = nm; } });
     if(!state.tests.some(x=>key(x)===nm.toLowerCase() || (/ttg|transglut|سيلياك/.test(key(x)) && !/igg/.test(key(x))))){
       const row = DEFAULT_TEST_CATALOG.find(r=>r[0]===nm);
-      if(row){ state.tests.push(Object.assign({ id: uid(), name: nm, nameEn: nm, category: row[1], price: 0 }, _rowRef(row))); await save('tests'); }
+      if(row){ state.tests.push(Object.assign({ id: uid(), name: nm, nameEn: nm, category: row[1], price: 0 }, _rowRef(row))); await lsave('tests'); }
     }
-    state.settings.addTtgIgA2 = true; await save('settings');
+    state.settings.addTtgIgA2 = true; await lsave('settings');
   }
   if(state.settings && !state.settings.letterheadV2){
     // the printed Misk A4 letterhead: header to ~56mm, disclaimer/signature box from ~244mm
     if(state.settings.letterTop==null || Number(state.settings.letterTop)===45) state.settings.letterTop = 62;
     if(state.settings.letterBottom==null || Number(state.settings.letterBottom)===25) state.settings.letterBottom = 57;
     state.settings.letterheadV2 = true;
-    await save('settings');
+    await lsave('settings');
   }
   if(state.settings && !state.settings.urineAmorphousV1){
-    if(applyUrineAmorphousV1()) await save('tests');
+    if(applyUrineAmorphousV1()) await lsave('tests');
     state.settings.urineAmorphousV1 = true;
-    await save('settings');
+    await lsave('settings');
   }
   if(state.settings && !state.settings.urineBloodV1){
-    if(applyUrineBloodV1()) await save('tests');
+    if(applyUrineBloodV1()) await lsave('tests');
     state.settings.urineBloodV1 = true;
-    await save('settings');
+    await lsave('settings');
   }
   if(state.settings && !state.settings.cortisolNmolV1){
     // Cortisol: same unit and ranges as the lab's analyzer (nmol/L)
@@ -925,9 +941,9 @@ async function loadState(){
       Object.assign(t, { unit:'nmol/L', refLow:null, refHigh:null, refText:'Morning (7-10 AM): 134 - 522 | Evening (4-8 PM): 77 - 317', refLowM:null, refHighM:null, refLowF:null, refHighF:null, phaseRanges:null });
       n++;
     });
-    if(n) await save('tests');
+    if(n) await lsave('tests');
     state.settings.cortisolNmolV1 = true;
-    await save('settings');
+    await lsave('settings');
   }
   if(state.settings && !state.settings.homaIrV1){
     // HOMA-IR: same ranges as the lab's printed report (index 0.5-1.4 + interpretation lines, FBS 74-106, insulin 1.1-17)
@@ -938,14 +954,14 @@ async function loadState(){
       Object.assign(t, { unit:h[0], refLow:h[1], refHigh:h[2], refText:'', refLowM:null, refHighM:null, refLowF:null, refHighF:null });
       n++;
     });
-    if(n) await save('tests');
+    if(n) await lsave('tests');
     state.settings.homaIrV1 = true;
-    await save('settings');
+    await lsave('settings');
   }
   if(state.settings && !state.settings.semenV3){
-    if(applySemenV2()) await save('tests');
+    if(applySemenV2()) await lsave('tests');
     state.settings.semenV3 = true;
-    await save('settings');
+    await lsave('settings');
   }
   ready = true;
   applyLabLogoToUI();
@@ -4945,21 +4961,52 @@ async function enterAfterAuth(uname, quiet){
   return true;
 }
 
+function isNetErr(err){
+  return !!err && (err.name === 'AuthRetryableFetchError' || err.name === 'AbortError' || err.status === 0 || err.message === 'timeout' ||
+    /fetch|network|load failed|timeout|abort/i.test(err.message || ''));
+}
 async function checkAuth(){
-  let session = null;
-  try{ const { data } = await sb.auth.getSession(); session = data && data.session; }catch(e){ console.error(e); }
+  let session = null, netProblem = !navigator.onLine;
+  try{
+    // the login check may need the internet (to renew the login) — don't wait more than 5s for it
+    const r = await Promise.race([ sb.auth.getSession(), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), navigator.onLine ? 5000 : 400)) ]);
+    session = r && r.data && r.data.session;
+    if(r && r.error && isNetErr(r.error)) netProblem = true;
+  }catch(e){ console.error(e); netProblem = true; }
+  // a previous login on this device whose renewal failed only because there is no internet
+  // (Wi-Fi/router connected but internet cut counts too — navigator.onLine is still true then)
+  const saved = getStoredUser();
+  const hasToken = Object.keys(localStorage).some(k => /^sb-.*-auth-token/.test(k));
   if(session && session.user && session.user.email){
+    if(netProblem && saved){ offlineStart = true; await loadState(true); setStoredUser(saved); await showApp(); return; }
     await enterAfterAuth(session.user.email.split('@')[0], true);
     return;
   }
-  // offline with a previous login on this device: open with the local copy, it syncs when internet returns
-  const saved = getStoredUser();
-  if(saved && !navigator.onLine && Object.keys(localStorage).some(k => /^sb-.*-auth-token/.test(k))){
-    await loadState(); setStoredUser(saved); await showApp(); return;
+  if(saved && hasToken && netProblem){
+    offlineStart = true;
+    await loadState(true); setStoredUser(saved); await showApp();
+    showToast('لا يوجد إنترنت — النظام يعمل على النسخة المحفوظة في الجهاز، وكل شيء يُرفع تلقائياً عند رجوع النت');
+    return;
   }
   clearStoredUser();
   showLogin();
 }
+// opened offline: when the internet is back, upload what was saved here and bring in the latest cloud copy
+async function leaveOfflineStart(){
+  if(!offlineStart) return;
+  try{
+    const { data, error } = await sb.auth.getSession();
+    if(error && isNetErr(error)) return;                         // still no internet
+    if(!(data && data.session)){                                  // login really expired — local changes stay saved
+      offlineStart = false; showToast('انتهت صلاحية تسجيل الدخول — سجّل الدخول مرة ثانية (التغييرات محفوظة)');
+      clearStoredUser(); showLogin(); return;
+    }
+    offlineStart = false;
+    await syncPending(); await pullCloud();
+  }catch(e){ console.error(e); }
+}
+window.addEventListener('online', leaveOfflineStart);
+setInterval(leaveOfflineStart, 30000);
 
 function showLogin(){
   document.getElementById('login-screen').style.display = 'flex';
