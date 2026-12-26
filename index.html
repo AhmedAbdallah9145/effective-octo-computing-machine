@@ -1355,6 +1355,9 @@ function homaRefLines(t){
   const lo = (t&&t.refLow!=null) ? t.refLow : 0.5, hi = (t&&t.refHigh!=null) ? t.refHigh : 1.4;
   return [`Healthy Range: ${lo} - ${hi}`, 'Optimal insulin sensitivity: < 1', 'Early insulin resistance: > 1.9', 'Significant insulin resistance: > 2.9'];
 }
+/* English/number text (ranges, results, units) on the Arabic report: isolate it left-to-right, otherwise the
+   browser mirrors it ("< 200" printed as "200 >", "74 - 106" as "106 - 74"). " | " separates lines. */
+function ltrHtml(x){ return String(x==null?'':x).split(' | ').map(p=> /[\u0600-\u06FF]/.test(p) ? escapeHtml(p) : `<bdi dir="ltr">${escapeHtml(p)}</bdi>`).join('<br>'); }
 /* Fecal Calprotectin (Quantitative): Negative / Borderline / Positive lines, same as the lab's report.
    Only while the range is the standard "< 50"; a range edited by the lab is shown as typed. */
 function isCalproStd(t){ return /^fecal calprotectin \(quantitative\)$/i.test(((t&&(t.nameEn||t.name))||'').trim()) && t.refLow==null && t.refHigh==null && /^<\s*50$/.test((t.refText||'').trim()); }
@@ -1364,10 +1367,10 @@ function refRangeText(t){
   if(isHomaIndex(t) && t.refLow!=null && t.refHigh!=null) return `<span dir="ltr" style="display:inline-block;text-align:left;line-height:1.45">${homaRefLines(t).map(escapeHtml).join('<br>')}</span>`;
   if(isCalproStd(t)) return `<span dir="ltr" style="display:inline-block;text-align:left;line-height:1.45">${CALPRO_LINES.map(escapeHtml).join('<br>')}</span>`;
   if(t.refLowM!=null && t.refHighM!=null && t.refLowF!=null && t.refHighF!=null){
-    return `ذكر ${t.refLowM} - ${t.refHighM} | أنثى ${t.refLowF} - ${t.refHighF} ${escapeHtml(t.unit||'')}`;
+    return `ذكر <bdi dir="ltr">${t.refLowM} - ${t.refHighM}</bdi> | أنثى <bdi dir="ltr">${t.refLowF} - ${t.refHighF} ${escapeHtml(t.unit||'')}</bdi>`;
   }
-  if(t.refLow!=null && t.refHigh!=null) return `${t.refLow} - ${t.refHigh} ${escapeHtml(t.unit||'')}`;
-  return escapeHtml(t.refText||'—');
+  if(t.refLow!=null && t.refHigh!=null) return ltrHtml(`${t.refLow} - ${t.refHigh} ${t.unit||''}`);
+  return ltrHtml(t.refText||'—');
 }
 function orderTotal(order){
   return order.testIds.reduce((s,tid)=>{
@@ -3666,7 +3669,7 @@ async function saveResults(orderId){
     if(!ok){ showToast('راجعي القيم المؤشّر عليها باللون البرتقالي'); return; }
   }
   if(criticals.length){
-    const list = criticals.map(c=>`• ${c.name}: ${c.value} (المعدل ${c.label})`).join('\n');
+    const list = criticals.map(c=>`• \u2066${c.name}: ${c.value}\u2069 (المعدل \u2066${c.label}\u2069)`).join('\n');
     const ok = confirm('تنبيه — قيم حرجة:\n\n' + list + '\n\nهذه النتائج خارج المعدل الطبيعي بشكل خطير.\nتأكد من صحة النتيجة قبل الاعتماد.\n\nهل تريد حفظ النتائج وإتمام الطلب؟');
     if(!ok){ showToast('لم يتم الحفظ — تحقق من القيم الحرجة'); return; }
   }
@@ -4267,10 +4270,10 @@ function buildDocTestRow(tid, index, o, gender, withPrice, withPrev, shortName){
   return `<tr${isCritical?' class="flag-critical"':''}>
       <td>${index+1}</td>
       <td><strong dir="ltr">${escapeHtml(shortName ? testDisplayName(t).replace(/^(urine|pus|semen|stool|sputum|blood|throat|wound|vaginal|ear|eye) (culture|sensitivity)\s*-\s*/i,'') : testDisplayName(t))}</strong></td>
-      <td class="center${abn?' abn':''}">${escapeHtml(r.value!=null && r.value!=='' ? r.value : '—')}${arrow}</td>
+      <td class="center${abn?' abn':''}"><bdi dir="ltr">${escapeHtml(r.value!=null && r.value!=='' ? r.value : '—')}</bdi>${arrow}</td>
       ${prevCell}
-      <td>${escapeHtml(te.unit||'—')}</td>
-      <td${String(refDisplay).includes(' | ')?' style="font-size:0.82em;line-height:1.35"':''}>${isCalproStd(te) ? CALPRO_LINES.map(x=>`<bdi dir="ltr">${escapeHtml(x)}</bdi>`).join('<br>') : escapeHtml(refDisplay).split(' | ').join('<br>')}</td>
+      <td>${ltrHtml(te.unit||'—')}</td>
+      <td${String(refDisplay).includes(' | ')?' style="font-size:0.82em;line-height:1.35"':''}>${ltrHtml(refDisplay)}</td>
       <td>${escapeHtml(flagText)}</td>
       ${priceCell}
     </tr>`;

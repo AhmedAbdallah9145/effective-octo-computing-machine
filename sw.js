@@ -1,5 +1,5 @@
 /* مختبر مسك الطبي — service worker: lets the app open offline */
-const CACHE = 'misk-lab-v54';
+const CACHE = 'misk-lab-v55';
 // libraries and fonts live in their own cache that is NOT wiped when the app version changes,
 // so an update downloaded just before the internet drops never leaves the app without them
 const LIB_CACHE = 'misk-lab-libs-v1';
